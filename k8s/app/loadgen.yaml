@@ -1,0 +1,27 @@
+# Simulated customers. A canary can only be judged if it gets real traffic.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  namespace: llm-canary
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: loadgen }
+  template:
+    metadata:
+      labels: { app: loadgen }
+    spec:
+      containers:
+        - name: loadgen
+          image: llm-canary:dev
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "loadgen.run"]
+          env:
+            - name: TARGET_URLS
+              value: http://support-bot.llm-canary.svc.cluster.local/chat
+            - name: RPS
+              value: "5"
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 128Mi }

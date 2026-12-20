@@ -1,0 +1,13 @@
+# One stable address for the bot. It selects ALL support-bot pods, stable and canary,
+# so the traffic split follows the pod count (1 of 5 canary pods = ~20% of requests).
+apiVersion: v1
+kind: Service
+metadata:
+  name: support-bot
+  namespace: llm-canary
+spec:
+  selector:
+    app: support-bot
+  ports:
+    - port: 80
+      targetPort: http

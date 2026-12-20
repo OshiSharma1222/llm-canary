@@ -1,0 +1,75 @@
+# AnalysisTemplates: the rules Argo Rollouts uses to judge a canary.
+# Each metric is a PromQL query plus a pass/fail condition.
+# {{args.canary-hash}} is filled in by the Rollout with the canary pods' pod-template-hash,
+# so these queries look ONLY at answers produced by the new version.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: llm-quality
+  namespace: llm-canary
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    # 1) AI quality: share of canary answers that passed every online grader.
+    - name: eval-pass-rate
+      initialDelay: 60s          # let the canary collect some traffic first
+      interval: 30s              # measure every 30s for as long as the rollout runs
+      failureLimit: 1            # 2 failed measurements in total => abort + roll back
+      # "no data yet" (empty or NaN) is not counted as a failure; the final
+      # canary-has-traffic step makes sure we never promote without evidence.
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] >= 0.85
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            sum(increase(llm_eval_total{pod_template_hash="{{args.canary-hash}}",result="pass"}[2m]))
+            /
+            sum(increase(llm_eval_total{pod_template_hash="{{args.canary-hash}}"}[2m]))
+
+    # 2) Classic reliability: share of requests that errored.
+    - name: error-rate
+      initialDelay: 60s
+      interval: 30s
+      failureLimit: 1
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] <= 0.05
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            sum(increase(llm_requests_total{pod_template_hash="{{args.canary-hash}}",status="error"}[2m]))
+            /
+            sum(increase(llm_requests_total{pod_template_hash="{{args.canary-hash}}"}[2m]))
+
+    # 3) Speed: p95 latency must stay under 2 seconds.
+    - name: p95-latency
+      initialDelay: 60s
+      interval: 30s
+      failureLimit: 1
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] <= 2
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            histogram_quantile(0.95, sum by (le) (
+              rate(llm_request_latency_seconds_bucket{pod_template_hash="{{args.canary-hash}}"}[2m])
+            ))
+---
+# Final gate before 100%: refuse to promote a canary that was never really tested.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-has-traffic
+  namespace: llm-canary
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: graded-answers
+      count: 1
+      successCondition: len(result) > 0 && result[0] >= 50
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            sum(llm_eval_total{pod_template_hash="{{args.canary-hash}}"})

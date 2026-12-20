@@ -1,0 +1,78 @@
+# The heart of the project. A Rollout is Argo's drop-in replacement for a Deployment
+# that knows how to do canary releases with automatic analysis.
+#
+# To release a new prompt, change PROMPT_FILE below (or run scripts/release.ps1).
+# CI reads this same line to decide which prompt to run offline evals on.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: support-bot
+  namespace: llm-canary
+spec:
+  replicas: 5                  # 5 pods => 20% canary = 1 pod (no service mesh needed)
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: support-bot
+  template:
+    metadata:
+      labels:
+        app: support-bot
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: app
+          image: llm-canary:dev
+          imagePullPolicy: IfNotPresent   # use the image loaded with "kind load", don't pull
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: PROMPT_FILE
+              value: prompts/v1.yaml
+            - name: LLM_PROVIDER
+              value: mock
+            # Downward API: Kubernetes copies the pod's own label into an env var.
+            # Argo puts a different hash on stable and canary pods, so every metric
+            # this pod emits says which version it came from.
+            - name: POD_TEMPLATE_HASH
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['rollouts-pod-template-hash']
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }
+  strategy:
+    canary:
+      # Background analysis: runs from step 1 until the rollout finishes.
+      # If any metric fails, Argo aborts and sends 100% of traffic back to stable.
+      analysis:
+        templates:
+          - templateName: llm-quality
+        startingStep: 1
+        args:
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+      steps:
+        - setWeight: 20            # 1 of 5 pods runs the new prompt
+        - pause: { duration: 3m }
+        - setWeight: 60            # 3 of 5 pods
+        - pause: { duration: 2m }
+        - analysis:                # final gate: enough graded answers?
+            templates:
+              - templateName: canary-has-traffic
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        # after the last step Argo promotes the canary to 100% (the new stable)
