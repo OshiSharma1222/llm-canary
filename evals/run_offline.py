@@ -57,13 +57,26 @@ async def run(prompt_file: str, dataset: list[dict]) -> list[dict]:
                 "answer": ans.text,
                 "passed": passed(checks),
                 "failed_checks": [f"{c.name} {c.detail}".strip() for c in checks if not c.passed],
+                "input_tokens": ans.input_tokens,
+                "output_tokens": ans.output_tokens,
+                "cost_usd": ans.cost_usd,
             })
     finally:
         await bot.aclose()
     return rows
 
 
-def write_github_summary(prompt_file: str, rows: list[dict], rate: float, threshold: float) -> None:
+def cost_summary(rows: list[dict]) -> dict:
+    """Average tokens and cost per answer: a cost regression is visible in review, before deploy."""
+    n = len(rows)
+    return {
+        "avg_input_tokens": sum(r["input_tokens"] for r in rows) / n,
+        "avg_output_tokens": sum(r["output_tokens"] for r in rows) / n,
+        "avg_cost_usd": sum(r["cost_usd"] for r in rows) / n,
+    }
+
+
+def write_github_summary(prompt_file: str, rows: list[dict], rate: float, threshold: float, cost: dict) -> None:
     """On GitHub Actions, show a results table on the run's summary page."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
@@ -72,6 +85,8 @@ def write_github_summary(prompt_file: str, rows: list[dict], rate: float, thresh
     lines = [
         f"## Offline eval {status}: `{prompt_file}`",
         f"Pass rate **{rate:.0%}** (threshold {threshold:.0%})",
+        f"Avg per answer: {cost['avg_input_tokens']:.0f} input tokens, "
+        f"{cost['avg_output_tokens']:.0f} output tokens, ${cost['avg_cost_usd']:.7f}",
         "",
         "| case | result | failed checks |",
         "|---|---|---|",
@@ -101,11 +116,15 @@ def main() -> int:
         extra = f"  <- {'; '.join(r['failed_checks'])}" if r["failed_checks"] else ""
         print(f"  [{mark}] {r['id']:<18}{extra}")
     verdict = "OK" if rate >= args.threshold else "BLOCKED"
-    print(f"\nPass rate: {rate:.0%}  (threshold {args.threshold:.0%})  => {verdict}\n")
+    cost = cost_summary(rows)
+    print(f"\nPass rate: {rate:.0%}  (threshold {args.threshold:.0%})  => {verdict}")
+    print(f"Avg per answer: {cost['avg_input_tokens']:.0f} input tokens, "
+          f"{cost['avg_output_tokens']:.0f} output tokens, ${cost['avg_cost_usd']:.7f}\n")
 
     if args.json_out:
-        args.json_out.write_text(json.dumps({"prompt": prompt_file, "pass_rate": rate, "cases": rows}, indent=2))
-    write_github_summary(prompt_file, rows, rate, args.threshold)
+        report = {"prompt": prompt_file, "pass_rate": rate, **cost, "cases": rows}
+        args.json_out.write_text(json.dumps(report, indent=2))
+    write_github_summary(prompt_file, rows, rate, args.threshold, cost)
     return 0 if rate >= args.threshold else 1
 
 
