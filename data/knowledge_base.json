@@ -1,0 +1,56 @@
+[
+  {
+    "id": "refund-policy",
+    "topic": "billing",
+    "title": "Refund policy",
+    "text": "Nimbus Cloud offers a full refund within 14 days of your first payment. After 14 days refunds are not available, but you can cancel at any time to stop future charges."
+  },
+  {
+    "id": "invoices",
+    "topic": "billing",
+    "title": "Invoices and payment methods",
+    "text": "Invoices are emailed on the 1st of each month and you can download every invoice from Billing > Invoices in the dashboard. We accept Visa, Mastercard and PayPal as payment methods."
+  },
+  {
+    "id": "pricing-plans",
+    "topic": "billing",
+    "title": "Pricing plans",
+    "text": "The Starter plan costs $9 per month and includes 2 projects. The Pro plan costs $29 per month and includes unlimited projects and priority support."
+  },
+  {
+    "id": "password-reset",
+    "topic": "account",
+    "title": "Password reset",
+    "text": "To reset your password, click 'Forgot password' on the login page. A reset link is sent to your email and the link expires after 30 minutes."
+  },
+  {
+    "id": "two-factor",
+    "topic": "account",
+    "title": "Two-factor authentication (2FA)",
+    "text": "You can enable two-factor authentication under Settings > Security. We support authenticator apps; SMS codes are not supported."
+  },
+  {
+    "id": "data-export",
+    "topic": "account",
+    "title": "Exporting project data",
+    "text": "You can export all project data as a ZIP file from Settings > Export. Exports are kept for 7 days."
+  },
+  {
+    "id": "custom-domain",
+    "topic": "technical",
+    "title": "Custom domains",
+    "text": "To add a custom domain, open your project, go to Domains, and add a CNAME record pointing to cname.nimbus.example. DNS changes can take up to 24 hours."
+  },
+  {
+    "id": "uptime-sla",
+    "topic": "technical",
+    "title": "Uptime SLA",
+    "text": "The Pro plan includes a 99.9% uptime SLA. If monthly uptime drops below 99.9%, Pro customers receive a 10% service credit."
+  },
+  {
+    "id": "deploy",
+    "topic": "technical",
+    "title": "Deploying",
+    "text": "Deploy your app by pushing to your connected Git branch. Each push triggers a build; if a build fails, the previous version stays live."
+  }
+]
