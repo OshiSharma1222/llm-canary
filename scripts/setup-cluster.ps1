@@ -16,8 +16,11 @@ if ($existing -contains $ClusterName) {
 Invoke-Step "Create argo-rollouts namespace" {
     kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
 }
+# --server-side: Argo's CRDs are larger than the 256 KB "last-applied-configuration"
+# annotation that normal (client-side) apply writes, so the API server rejects them.
+# With server-side apply the API server tracks field ownership itself, no annotation needed.
 Invoke-Step "Install Argo Rollouts controller" {
-    kubectl apply -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+    kubectl apply --server-side --force-conflicts -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
 }
 Invoke-Step "Install Prometheus" { kubectl apply -f k8s/monitoring/prometheus.yaml }
 
