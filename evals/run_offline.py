@@ -1,0 +1,113 @@
+"""Offline evaluation: the quality gate that runs in CI on every pull request.
+
+Usage:
+  python -m evals.run_offline --prompt prompts/v2.yaml
+  python -m evals.run_offline --from-manifest k8s/app/rollout.yaml   # what CI does
+  python -m evals.run_offline --prompt prompts/v4-broken.yaml --threshold 0.9
+
+Exit code 0 = pass rate >= threshold, 1 = below threshold (CI fails, PR is blocked).
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+
+import yaml
+
+from app.config import ROOT, get_settings, load_prompt
+from app.graders import online_checks, passed, reference_checks
+from app.pipeline import SupportBot
+
+DATASET = ROOT / "evals" / "dataset.jsonl"
+
+
+def prompt_from_manifest(manifest: Path) -> str:
+    """Find the PROMPT_FILE env var in the Rollout manifest (what will actually be deployed)."""
+    for doc in yaml.safe_load_all(manifest.read_text(encoding="utf-8-sig")):
+        if not doc or doc.get("kind") != "Rollout":
+            continue
+        for container in doc["spec"]["template"]["spec"]["containers"]:
+            for env in container.get("env", []):
+                if env.get("name") == "PROMPT_FILE":
+                    return env["value"]
+    raise SystemExit(f"No PROMPT_FILE env var found in a Rollout inside {manifest}")
+
+
+def load_dataset(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+async def run(prompt_file: str, dataset: list[dict]) -> list[dict]:
+    settings = get_settings()
+    bot = SupportBot(settings, prompt=load_prompt(prompt_file), simulate_latency=False)
+    rows = []
+    try:
+        for case in dataset:
+            ans = await bot.answer(case["question"])
+            checks = online_checks(ans.text, ans.docs, bot.prompt.max_words) + reference_checks(
+                ans.text, case.get("must_include", []), case.get("must_not_include", [])
+            )
+            rows.append({
+                "id": case["id"],
+                "question": case["question"],
+                "answer": ans.text,
+                "passed": passed(checks),
+                "failed_checks": [f"{c.name} {c.detail}".strip() for c in checks if not c.passed],
+            })
+    finally:
+        await bot.aclose()
+    return rows
+
+
+def write_github_summary(prompt_file: str, rows: list[dict], rate: float, threshold: float) -> None:
+    """On GitHub Actions, show a results table on the run's summary page."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    status = "PASSED" if rate >= threshold else "FAILED"
+    lines = [
+        f"## Offline eval {status}: `{prompt_file}`",
+        f"Pass rate **{rate:.0%}** (threshold {threshold:.0%})",
+        "",
+        "| case | result | failed checks |",
+        "|---|---|---|",
+    ]
+    lines += [f"| {r['id']} | {'pass' if r['passed'] else 'FAIL'} | {', '.join(r['failed_checks'])} |" for r in rows]
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    src = parser.add_mutually_exclusive_group(required=True)
+    src.add_argument("--prompt", help="prompt file to evaluate, e.g. prompts/v2.yaml")
+    src.add_argument("--from-manifest", type=Path, help="read PROMPT_FILE from a Rollout manifest")
+    parser.add_argument("--dataset", type=Path, default=DATASET)
+    parser.add_argument("--threshold", type=float, default=0.9)
+    parser.add_argument("--json-out", type=Path, help="also write the full report as JSON")
+    args = parser.parse_args()
+
+    prompt_file = args.prompt or prompt_from_manifest(args.from_manifest)
+    rows = asyncio.run(run(prompt_file, load_dataset(args.dataset)))
+    rate = sum(r["passed"] for r in rows) / len(rows)
+
+    print(f"\nOffline eval for {prompt_file}\n")
+    for r in rows:
+        mark = "PASS" if r["passed"] else "FAIL"
+        extra = f"  <- {'; '.join(r['failed_checks'])}" if r["failed_checks"] else ""
+        print(f"  [{mark}] {r['id']:<18}{extra}")
+    verdict = "OK" if rate >= args.threshold else "BLOCKED"
+    print(f"\nPass rate: {rate:.0%}  (threshold {args.threshold:.0%})  => {verdict}\n")
+
+    if args.json_out:
+        args.json_out.write_text(json.dumps({"prompt": prompt_file, "pass_rate": rate, "cases": rows}, indent=2))
+    write_github_summary(prompt_file, rows, rate, args.threshold)
+    return 0 if rate >= args.threshold else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
