@@ -63,6 +63,9 @@ spec:
           - name: canary-hash
             valueFrom:
               podTemplateHashValue: Latest
+          - name: stable-hash          # used by the cost-ratio check (canary vs stable)
+            valueFrom:
+              podTemplateHashValue: Stable
       steps:
         - setWeight: 20            # 1 of 5 pods runs the new prompt
         - pause: { duration: 3m }

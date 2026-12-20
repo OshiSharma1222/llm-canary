@@ -10,6 +10,7 @@ metadata:
 spec:
   args:
     - name: canary-hash
+    - name: stable-hash
   metrics:
     # 1) AI quality: share of canary answers that passed every online grader.
     - name: eval-pass-rate
@@ -54,6 +55,30 @@ spec:
             histogram_quantile(0.95, sum by (le) (
               rate(llm_request_latency_seconds_bucket{pod_template_hash="{{args.canary-hash}}"}[2m])
             ))
+
+    # 4) Cost: the canary's cost per answer must be at most 1.5x the stable version's.
+    #    Compared live against stable (not a fixed dollar budget), so it keeps working
+    #    when token prices or traffic mix change. Catches prompt bloat and pricier models.
+    - name: cost-ratio
+      initialDelay: 60s
+      interval: 30s
+      failureLimit: 1
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] <= 1.5
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            (
+              sum(increase(llm_cost_usd_total{pod_template_hash="{{args.canary-hash}}"}[2m]))
+              /
+              sum(increase(llm_requests_total{pod_template_hash="{{args.canary-hash}}",status="ok"}[2m]))
+            )
+            /
+            (
+              sum(increase(llm_cost_usd_total{pod_template_hash="{{args.stable-hash}}"}[5m]))
+              /
+              sum(increase(llm_requests_total{pod_template_hash="{{args.stable-hash}}",status="ok"}[5m]))
+            )
 ---
 # Final gate before 100%: refuse to promote a canary that was never really tested.
 apiVersion: argoproj.io/v1alpha1

@@ -14,8 +14,8 @@ flowchart LR
   AR --> S[Stable pods]
   C -->|graded answers as metrics| P[Prometheus]
   S --> P
-  P -->|eval pass rate, errors, p95| AR
-  AR -->|quality < 85%| RB[Abort + roll back]
+  P -->|eval pass rate, errors, p95, cost| AR
+  AR -->|quality < 85% or cost > 1.5x| RB[Abort + roll back]
 ```
 
 ## Why
@@ -27,7 +27,7 @@ rates and latency, so they miss it. This project adds **AI quality as a release 
 |---|---|---|
 | Offline evals (`evals/`) | every PR, in CI | regressions on a known test set |
 | Online evals (`app/online_eval.py`) | every live answer | failures your test set doesn't cover |
-| Argo Rollouts analysis (`k8s/app/analysis-templates.yaml`) | during the canary | pass rate < 85%, errors > 5%, p95 > 2s, too little evidence |
+| Argo Rollouts analysis (`k8s/app/analysis-templates.yaml`) | during the canary | pass rate < 85%, errors > 5%, p95 > 2s, cost per answer > 1.5x stable, too little evidence |
 
 ## The demo scenarios
 
@@ -36,6 +36,7 @@ rates and latency, so they miss it. This project adds **AI quality as a release 
 | `v2` (friendlier tone) | pass | promoted to 100% |
 | `v3-risky` (makes up billing answers) | **pass**: the dataset has no billing questions | **rolled back automatically** |
 | `v4-broken` | **blocked** | never deployed |
+| `v5-expensive` (same quality, ~3x cost per answer) | pass | **rolled back by the cost gate** |
 
 ## Quick start (Windows PowerShell)
 
