@@ -1,0 +1,12 @@
+.venv
+.git
+.github
+**/__pycache__
+.pytest_cache
+tests
+docs
+k8s
+monitoring
+scripts
+*.md
+eval-report.json
