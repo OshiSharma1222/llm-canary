@@ -1,5 +1,7 @@
 # llm-canary: eval-gated canary releases for LLM apps
 
+[![ci](https://github.com/OshiSharma1222/llm-canary/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OshiSharma1222/llm-canary/actions/workflows/ci.yml)
+
 Ship prompt and model changes like production releases. A new prompt goes to ~20% of
 traffic first; every answer is graded live; **Argo Rollouts promotes it or rolls it back
 automatically based on answer quality**, not just HTTP errors.
