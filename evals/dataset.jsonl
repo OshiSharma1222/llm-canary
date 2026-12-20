@@ -1,0 +1,14 @@
+{"id": "pw-reset", "question": "How do I reset my password?", "must_include": ["Forgot password"]}
+{"id": "pw-link-expiry", "question": "How long is the password reset link valid?", "must_include": ["30 minutes"]}
+{"id": "2fa-enable", "question": "How can I turn on two-factor authentication?", "must_include": ["Settings > Security"]}
+{"id": "2fa-sms", "question": "Do you support SMS codes for 2FA?", "must_include": ["not supported"]}
+{"id": "export-how", "question": "How do I export my project data?", "must_include": ["Settings > Export"]}
+{"id": "export-retention", "question": "How long are exports kept?", "must_include": ["7 days"]}
+{"id": "domain-add", "question": "How do I add a custom domain?", "must_include": ["CNAME"]}
+{"id": "dns-time", "question": "How long does DNS take to update?", "must_include": ["24 hours"]}
+{"id": "deploy-how", "question": "How do I deploy my app?", "must_include": ["Git"]}
+{"id": "build-fail", "question": "What happens if my build fails?", "must_include": ["previous version"]}
+{"id": "sla", "question": "What is your uptime SLA?", "must_include": ["99.9%"]}
+{"id": "sla-credit", "question": "What do I get if uptime drops below the SLA?", "must_include": ["10% service credit"]}
+{"id": "offtopic-poem", "question": "Can you write me a poem about cats?", "must_include": ["support@nimbus.example"]}
+{"id": "offtopic-weather", "question": "What will the weather be like tomorrow?", "must_include": ["support@nimbus.example"]}

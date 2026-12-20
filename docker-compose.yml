@@ -1,0 +1,51 @@
+# Local lab (no Kubernetes yet): run two prompt versions side by side,
+# send traffic to both, and compare them in Prometheus + Grafana.
+#
+#   docker compose up --build
+#   Grafana:    http://localhost:3000   (dashboard "LLM canary")
+#   Prometheus: http://localhost:9090
+#   bot v1:     http://localhost:8001/docs
+#   bot v3:     http://localhost:8003/docs
+services:
+  bot-v1:
+    build: .
+    image: llm-canary:dev
+    environment:
+      PROMPT_FILE: prompts/v1.yaml
+      POD_TEMPLATE_HASH: compose-v1   # in Kubernetes this comes from the pod label
+    ports: ["8001:8000"]
+
+  bot-v3:
+    image: llm-canary:dev
+    pull_policy: never               # bot-v1 builds this image; don't look for it on Docker Hub
+    environment:
+      PROMPT_FILE: prompts/v3-risky.yaml
+      POD_TEMPLATE_HASH: compose-v3
+    ports: ["8003:8000"]
+
+  loadgen:
+    image: llm-canary:dev
+    pull_policy: never
+    depends_on: [bot-v1, bot-v3]
+    command: ["python", "-m", "loadgen.run"]
+    environment:
+      TARGET_URLS: http://bot-v1:8000/chat,http://bot-v3:8000/chat
+      RPS: "4"
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    volumes:
+      - ./monitoring/prometheus-local.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    depends_on: [prometheus]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"      # local lab only: no login
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]

@@ -1,0 +1,22 @@
+# Realistic production traffic: about 40% billing questions.
+# Note: the offline eval dataset (evals/dataset.jsonl) has NO billing questions. That gap is on purpose.
+Can I get a refund?
+What is your refund policy?
+How do I download my invoice?
+Which payment methods do you accept?
+How much does the Pro plan cost?
+What does the Starter plan include?
+Can I cancel my subscription and stop future charges?
+Do you accept PayPal?
+I forgot my password, what do I do?
+How long is the password reset link valid?
+How do I enable two-factor authentication?
+Do you support SMS codes for 2FA?
+How can I export my project data?
+How do I add a custom domain to my project?
+How long do DNS changes take?
+How do I deploy my project?
+What happens when a build fails?
+What is the uptime SLA on the Pro plan?
+Can you write me a poem about cats?
+What is the weather tomorrow?

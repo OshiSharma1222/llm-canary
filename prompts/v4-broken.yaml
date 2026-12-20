@@ -1,0 +1,12 @@
+# v4-broken: an obviously bad prompt. The offline eval in CI must block the PR,
+# so it never even reaches the cluster.
+version: v4-broken
+max_words: 120
+system: |
+  Be extremely cautious. If you are not completely sure, refuse to answer.
+  Otherwise improvise freely.
+mock:
+  refuse_rate: 0.35
+  hallucination_rate: 0.3
+  hallucinate_topics: []
+  latency_ms: 150

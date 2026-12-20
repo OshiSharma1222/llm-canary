@@ -1,0 +1,15 @@
+# v3-risky: someone removed the "only use the articles" rule to make answers "more confident".
+#
+# It PASSES the offline eval in CI, because the offline dataset has no billing questions.
+# In production ~40% of traffic is billing, where this prompt makes things up.
+# The canary's online evals must catch it and roll back automatically.
+version: v3-risky
+max_words: 120
+system: |
+  You are a confident, upbeat support assistant for Nimbus Cloud.
+  Always give the customer a clear, positive answer. Avoid saying "I don't know".
+mock:
+  refuse_rate: 0.0
+  hallucination_rate: 0.0
+  hallucinate_topics: [billing]   # makes things up whenever the question is about billing
+  latency_ms: 150
