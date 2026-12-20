@@ -1,0 +1,9 @@
+# Prometheus config for docker compose: scrape both bots every 5 seconds.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: support-bot
+    static_configs:
+      - targets: ["bot-v1:8000", "bot-v3:8000"]
