@@ -81,6 +81,22 @@
           "legendFormat": "{{prompt_version}}"
         }
       ]
+    },
+    {
+      "id": 6,
+      "title": "Cost per answer by prompt version (what the canary cost gate compares)",
+      "description": "Average LLM cost of one answer. The cost-ratio canary check fails when the new version is more than 1.5x the stable version.",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 18 },
+      "fieldConfig": { "defaults": { "unit": "currencyUSD", "decimals": 6 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (prompt_version) (rate(llm_cost_usd_total[1m])) / sum by (prompt_version) (rate(llm_requests_total{status=\"ok\"}[1m]))",
+          "legendFormat": "{{prompt_version}}"
+        }
+      ]
     }
   ]
 }
