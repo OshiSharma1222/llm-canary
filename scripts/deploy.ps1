@@ -8,4 +8,4 @@ Invoke-Step "Build image $Image" { docker build -t $Image . }
 Invoke-Step "Load image into kind" { kind load docker-image $Image --name $ClusterName }
 Invoke-Step "Apply app manifests" { kubectl apply -f k8s/app/ }
 
-Write-Host "`nWatch it:  kubectl argo rollouts get rollout support-bot -n llm-canary --watch" -ForegroundColor Green
+Write-Host "`nWatch it:  .\scripts\watch.ps1   (or: kubectl argo rollouts get rollout support-bot -n llm-canary --watch)" -ForegroundColor Green

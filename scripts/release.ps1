@@ -21,4 +21,4 @@ $text = [regex]::Replace($text, $pattern, { param($m) $m.Groups[1].Value + $prom
 Write-Host "rollout.yaml now deploys $promptPath" -ForegroundColor Cyan
 
 Invoke-Step "Apply rollout" { kubectl apply -f k8s/app/rollout.yaml }
-Write-Host "`nWatch it:  kubectl argo rollouts get rollout support-bot -n llm-canary --watch" -ForegroundColor Green
+Write-Host "`nWatch it:  .\scripts\watch.ps1   (or: kubectl argo rollouts get rollout support-bot -n llm-canary --watch)" -ForegroundColor Green
