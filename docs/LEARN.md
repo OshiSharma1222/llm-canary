@@ -51,6 +51,7 @@ Treat every prompt/model change like a risky production release, and judge it on
 | `v2` | friendlier tone, same rules | passes | **promoted** |
 | `v3-risky` | removed "only use the articles"; makes things up on billing | **passes** (dataset has no billing questions) | **rolled back automatically** |
 | `v4-broken` | refuses and improvises | **blocked** | never deployed |
+| `v5-expensive` | same quality as v1, but huge few-shot examples make each answer ~3x pricier | passes (quality is fine) | **rolled back by the cost gate** |
 
 `v3-risky` is the key lesson: offline evals are only as good as your dataset. Real
 traffic contains things your test set doesn't cover, so you need both gates.
@@ -388,10 +389,11 @@ Now read the manifests:
     every metric says which version produced it.
   - `strategy.canary.steps`: 20% -> wait 3m -> 60% -> wait 2m -> final traffic check -> 100%.
   - `strategy.canary.analysis`: runs `llm-quality` in the background from step 1 onward.
-- `k8s/app/analysis-templates.yaml` - three PromQL checks for the canary only
+- `k8s/app/analysis-templates.yaml` - four PromQL checks for the canary only
   (`pod_template_hash="{{args.canary-hash}}"`): eval pass rate >= 85%, error rate <= 5%,
-  p95 latency <= 2s. Then a final gate: at least 50 graded answers, so a canary is never
-  promoted without evidence.
+  p95 latency <= 2s, and cost per answer <= 1.5x the stable version's (Lesson 10b).
+  Then a final gate: at least 50 graded answers, so a canary is never promoted without
+  evidence.
 - `k8s/app/service.yaml` - one address for all bot pods.
 - `k8s/app/loadgen.yaml` - simulated customers. Read the comment in `loadgen/run.py` about
   keep-alive: a Service balances *connections*, not requests. If the load generator reused
@@ -496,6 +498,71 @@ while v3-risky gets rolled back. That 2-minute video is your best interview asse
 
 ---
 
+## Lesson 10b - Release v5-expensive: the cost gate (AI FinOps)
+
+**The problem:** a prompt can be *better or equal in quality* and still be a bad release.
+Open `prompts/v5-expensive.yaml`: someone pasted eight example conversations (few-shot
+examples) into the system prompt. Answers are as good as v1, but every request now sends
+~6x more input tokens. At real traffic volumes, that's a ~3x larger LLM bill.
+
+First see it offline. The quality gate passes, but the report shows the cost jump:
+
+```powershell
+python -m evals.run_offline --prompt prompts/v1.yaml
+python -m evals.run_offline --prompt prompts/v5-expensive.yaml
+```
+
+```
+Pass rate: 100%  ...  Avg per answer: 106 input tokens, 31 output tokens, $0.0000342   (v1)
+Pass rate: 100%  ...  Avg per answer: 679 input tokens, 31 output tokens, $0.0001202   (v5)
+```
+
+**How the gate works** (`cost-ratio` in `k8s/app/analysis-templates.yaml`):
+
+```promql
+(canary cost / canary answers over 2m)  /  (stable cost / stable answers over 5m)   <= 1.5
+```
+
+- It compares against the **stable version live**, not a fixed dollar budget. If token
+  prices drop or the traffic mix changes, both sides move together and the gate keeps working.
+- The Rollout passes the stable pods' hash with `podTemplateHashValue: Stable`, next to the
+  canary's `Latest` (see `rollout.yaml`).
+- Grafana (Compose lab) has a "Cost per answer by prompt version" panel showing the same number.
+
+**Run it:**
+
+```powershell
+.\scripts\release.ps1 -Prompt v5-expensive
+.\scripts\watch.ps1
+```
+
+A real run:
+
+```
+17:55:21  Paused    step 1/5  ... | analysis: Running p95-latency=[0.24] eval-pass-rate=[1] cost-ratio=[3.06] error-rate=[0]
+17:55:52  Degraded  step 0/5  ... | analysis: Failed  p95-latency=[0.24] eval-pass-rate=[1] cost-ratio=[3.00] error-rate=[0]
+          message: RolloutAborted: ... Metric "cost-ratio" assessed Failed due to failed (2) > failureLimit (1)
+```
+
+Quality 100%, zero errors, fast, and still rolled back, because it was 3x more expensive.
+
+**Prove the gate isn't trigger-happy:** release a normal prompt and watch it pass:
+
+```powershell
+.\scripts\release.ps1 -Prompt v1
+```
+
+In the real run, `cost-ratio` stayed between 0.75 and 0.93 and the rollout was promoted.
+A gate that blocks good releases gets switched off by the team, so always test both sides.
+
+**Think about it (interview material):**
+- Why 1.5x and not 1.0x? Small cost increases can be worth it for better quality. The
+  threshold is a business decision; put it where product and finance agree.
+- What legitimately raises cost? A bigger model on purpose. Then you'd raise the limit for
+  that one release (a separate AnalysisTemplate, or an approval step), not delete the gate.
+
+---
+
 ## Lesson 11 - CI on GitHub
 
 1. Create the repo and push (run in the project folder):
@@ -566,8 +633,9 @@ Roughly in order of interview value:
 3. **Real traffic splitting:** add NGINX Ingress or Gateway API traffic routing in the
    Rollout, so 5% canary doesn't need 20 pods.
 4. **LLM traces:** send each call to Langfuse (prompt, answer, tokens, eval scores).
-5. **Cost gate:** add an AnalysisTemplate metric on `llm_cost_usd_total`, so a prompt that
-   is 3x more expensive is rolled back even if quality is fine.
+5. **Offline cost gate:** the online cost gate is done (Lesson 10b). Next, make CI compare
+   the new prompt's offline cost per answer against the currently deployed prompt and
+   fail the PR above 1.5x, so expensive prompts are caught before they reach the cluster.
 6. **Sample the judge:** run the LLM judge on ~10% of traffic and compare its verdicts
    with the cheap graders.
 7. **Security:** image scanning in CI (e.g. Trivy), pin GitHub Actions to commit SHAs.
@@ -593,6 +661,9 @@ based on online eval scores in Prometheus, not just HTTP errors."
   and the AnalysisTemplate filters on it.
 - *What if there's no traffic?* Empty/NaN results don't fail the background analysis, but a
   final gate requires 50+ graded answers before promotion.
+- *How do you control LLM costs?* Cost per answer is a release metric: the canary is
+  compared live against stable and rolled back above 1.5x (show v5-expensive: 100% quality,
+  rolled back at a 3.0x cost ratio). Offline evals also report tokens and cost per answer.
 - *Weaknesses?* Pod-count traffic splitting is coarse; keyword grounding is strict for
   paraphrasing models; graders can be gamed; the LLM judge has bias and cost. Then
   explain how you'd fix each (Lesson 13).
@@ -600,8 +671,9 @@ based on online eval scores in Prometheus, not just HTTP errors."
 **Resume bullet (fill in your own measured numbers):**
 > Built an eval-gated progressive delivery pipeline for LLM applications (FastAPI,
 > Kubernetes, Argo Rollouts, Prometheus, GitHub Actions); offline evals block regressions
-> in CI and online quality metrics automatically roll back bad prompt releases, catching a
-> hallucinating prompt at 20% traffic within ~2 minutes.
+> in CI and online quality and cost metrics automatically roll back bad prompt releases,
+> catching a hallucinating prompt at 20% traffic within ~2 minutes and a 3x-cost prompt
+> regression that every quality check passed.
 
 ---
 
