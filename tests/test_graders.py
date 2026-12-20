@@ -1,0 +1,30 @@
+from app.graders import grounded, no_forbidden_promises, no_refusal, online_checks, passed
+from app.knowledge import KnowledgeBase
+from app.llm import HALLUCINATIONS, NOT_FOUND, REFUSAL
+
+KB = KnowledgeBase.load()
+
+
+def test_good_answer_passes_all_online_checks():
+    docs = KB.search("Can I get a refund?")
+    assert docs[0].id == "refund-policy"
+    assert passed(online_checks(docs[0].text, docs))
+
+
+def test_every_hallucination_is_caught():
+    docs = KB.search("Can I get a refund?")
+    for text in HALLUCINATIONS:
+        assert not passed(online_checks(text, docs)), text
+
+
+def test_refusal_is_caught():
+    assert not no_refusal(REFUSAL).passed
+
+
+def test_forbidden_promise_is_caught():
+    assert not no_forbidden_promises("You get a lifetime guarantee!").passed
+
+
+def test_escalation_is_grounded_when_nothing_retrieved():
+    assert grounded(NOT_FOUND, []).passed
+    assert not grounded("Cats are great.", []).passed
