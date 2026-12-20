@@ -101,6 +101,10 @@ You still need **kind** (Kubernetes in Docker) and the **Argo Rollouts kubectl p
    kind version
    kubectl argo rollouts version
    ```
+   > **"An Application Control policy has blocked this file"?** Windows Smart App Control
+   > blocks unsigned downloads like this plugin. Don't turn the protection off for this; you
+   > don't need the plugin. Use `.\scripts\watch.ps1` instead: it shows the same rollout
+   > progress (phase, step, pods per version, live analysis values) with plain `kubectl`.
 4. Start **Docker Desktop** and wait until it says "Engine running". Everything from
    Lesson 4 onward needs it.
 
@@ -344,7 +348,11 @@ kubectl port-forward svc/prometheus -n monitoring 9090:9090   # reach a service 
 Read `scripts/setup-cluster.ps1`. It:
 1. creates the kind cluster (skipped if it exists),
 2. installs **Argo Rollouts** (adds the `Rollout` and `AnalysisTemplate` resource types
-   and a controller that acts on them),
+   and a controller that acts on them). Note the `--server-side` flag: a normal
+   `kubectl apply` stores a full copy of each object in an annotation, and Argo's
+   resource definitions (CRDs) are bigger than that annotation's 256 KB limit
+   (`metadata.annotations: Too long`). With server-side apply the API server tracks
+   changes itself. You'll hit this with many big operators. Now you know the fix,
 3. installs **Prometheus** from `k8s/monitoring/prometheus.yaml`.
 
 Read `k8s/monitoring/prometheus.yaml` carefully. It teaches four core k8s ideas:
@@ -362,8 +370,10 @@ Read `k8s/monitoring/prometheus.yaml` carefully. It teaches four core k8s ideas:
 
 ```powershell
 .\scripts\deploy.ps1
-kubectl argo rollouts get rollout support-bot -n llm-canary --watch
+kubectl get pods -n llm-canary -L rollouts-pod-template-hash
 ```
+
+The `-L` flag adds the pod-template-hash label as a column: all 5 pods share one hash.
 
 `deploy.ps1` builds the image, runs `kind load docker-image` (the cluster can't see your
 local Docker images, so this copies the image in) and applies everything in `k8s/app/`.
@@ -398,8 +408,10 @@ The first deploy has no previous version, so Argo goes straight to 100%. You sho
 Open a second terminal for watching:
 
 ```powershell
-kubectl argo rollouts get rollout support-bot -n llm-canary --watch
+.\scripts\watch.ps1
 ```
+
+(or `kubectl argo rollouts get rollout support-bot -n llm-canary --watch` if the plugin runs on your PC)
 
 In the first terminal:
 
@@ -412,7 +424,17 @@ file (instead of patching the cluster) keeps git as the source of truth. The sam
 what CI evaluates.
 
 Watch the steps: `SetWeight 20` -> `Paused` -> `SetWeight 60` -> `Paused` -> `Analysis` ->
-`Healthy`, about 6 minutes in total. Meanwhile, look at the evidence:
+`Healthy`, about 6 minutes in total. A real run of this project looked like this:
+
+```
+17:17:43  Paused   step 1/5  pods: 77548b949c(canary) x1, 7d86fb4674(stable) x4  | analysis: Running (waiting for first measurement)
+17:18:44  Paused   step 1/5  pods: 77548b949c(canary) x1, 7d86fb4674(stable) x4  | analysis: Running p95-latency=[0.24] error-rate=[0] eval-pass-rate=[1]
+17:20:47  Paused   step 3/5  pods: 77548b949c(canary) x3, 7d86fb4674(stable) x2  | analysis: Running p95-latency=[0.24] error-rate=[0] eval-pass-rate=[1]
+17:22:52  Healthy  step 5/5  pods: 77548b949c(stable) x5  | analysis: Successful graded-answers=[253]
+Rollout promoted to 100%.
+```
+
+Meanwhile, look at the evidence:
 
 ```powershell
 kubectl get analysisrun -n llm-canary
@@ -437,8 +459,17 @@ then open <http://localhost:3100>.
 .\scripts\release.ps1 -Prompt v3-risky
 ```
 
-About 1-2 minutes after the canary pod is up, the analysis sees a pass rate around 55%
-(< 85%) twice in a row. Argo then:
+About 1-2 minutes after the canary pod is up, the analysis sees a pass rate well below
+85% twice in a row. From a real run:
+
+```
+17:24:16  Paused    step 1/5  pods: 77548b949c(stable) x4, 7796b585c7(canary) x1  | analysis: Running p95-latency=[0.24] eval-pass-rate=[0.69] error-rate=[0]
+17:24:47  Degraded  step 0/5  pods: 77548b949c(stable) x5  | analysis: Failed p95-latency=[0.24] eval-pass-rate=[0.65] error-rate=[0]
+          message: RolloutAborted: ... Metric "eval-pass-rate" assessed Failed due to failed (2) > failureLimit (1)
+```
+
+Notice that **error rate is 0 and latency is perfect**. A classic canary would have
+promoted this release. Only the AI-quality metric caught it. Argo then:
 1. marks the AnalysisRun **Failed**,
 2. **aborts** the rollout and scales the canary to 0,
 3. leaves 100% of traffic on v2. The rollout shows **Degraded** to tell you a release failed.
@@ -582,7 +613,10 @@ based on online eval scores in Prometheus, not just HTTP errors."
 | `running scripts is disabled on this system` | `powershell -ExecutionPolicy Bypass -File .\scripts\<name>.ps1` |
 | Pods stuck in `ErrImagePull` / `ImagePullBackOff` | You skipped `kind load docker-image llm-canary:dev --name llm-canary` (run `.\scripts\deploy.ps1`). |
 | `no matches for kind "Rollout"` | Argo Rollouts isn't installed: run `.\scripts\setup-cluster.ps1`. |
+| `metadata.annotations: Too long` when installing Argo | Use `kubectl apply --server-side` (the setup script already does). |
 | `kubectl argo rollouts` is unknown | Plugin not on PATH: redo Part 1 step 2 and reopen the terminal. |
+| `An Application Control policy has blocked this file` | Windows blocks the unsigned plugin. Use `.\scripts\watch.ps1` instead. |
+| `kind` not found right after installing | Reopen the terminal so the new PATH loads. |
 | Analysis always "Successful" even for v3-risky | Is loadgen running? `kubectl logs deploy/loadgen -n llm-canary`. Is Prometheus scraping? Port-forward 9090 and open Status -> Targets. |
 | AnalysisRun shows `Error` | `kubectl describe analysisrun ...` shows the message; usually Prometheus is unreachable or the query has a typo. |
 | Rollout stuck `Degraded` after a rollback | Expected. Release a good version (`release.ps1 -Prompt v2`), or run `kubectl argo rollouts retry rollout support-bot -n llm-canary` after fixing. |
