@@ -40,6 +40,22 @@ rates and latency, so they miss it. This project adds **AI quality as a release 
 | `v4-broken` | **blocked** | never deployed |
 | `v5-expensive` (same quality, ~3x cost per answer) | pass | **rolled back by the cost gate** |
 
+## Results
+
+Measured on a local kind cluster (5 replicas, load generator at 5 req/s, mock LLM):
+
+| Release (from stable) | Eval pass rate | Errors | p95 latency | Cost vs stable | Outcome |
+|---|---|---|---|---|---|
+| `v2` (from v1) | 100% | 0% | 0.24 s | ~1.1x | **Promoted** 20% -> 60% -> 100% in ~5.5 min, 253 graded answers at the final gate |
+| `v3-risky` (from v2) | **69%, then 65%** | 0% | 0.24 s | ~0.8x | **Rolled back** ~90 s after the canary started |
+| `v5-expensive` (from v2) | 100% | 0% | 0.24 s | **3.06x, then 3.00x** | **Rolled back** ~90 s after the canary started |
+| `v1` (from v2) | 100% | 0% | 0.24 s | 0.75x to 0.93x | **Promoted**, 307 graded answers at the final gate |
+
+Offline in CI: `v1`, `v2`, `v3-risky` and `v5-expensive` pass at 100%; `v4-broken` scores 64% and is blocked.
+
+Both rollbacks happened while error rate and latency looked perfect, so a classic
+canary that only watches HTTP errors would have promoted both bad releases.
+
 ## Quick start (Windows PowerShell)
 
 ```powershell
