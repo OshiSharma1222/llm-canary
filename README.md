@@ -56,6 +56,22 @@ Offline in CI: `v1`, `v2`, `v3-risky` and `v5-expensive` pass at 100%; `v4-broke
 Both rollbacks happened while error rate and latency looked perfect, so a classic
 canary that only watches HTTP errors would have promoted both bad releases.
 
+### With a real model (`llama3.2:3b` via Ollama, CPU only)
+
+| Prompt | Offline dataset | Production-like traffic | Cost per answer vs v1 | Gate result |
+|---|---|---|---|---|
+| v1 | 100% | 90% | 1.0x | passes |
+| v2 | 93% | 90% | 1.0x | passes |
+| v3-risky | 21% | 25% | 1.9x | blocked in CI |
+| v4-broken | 43% | 50% | 1.4x | blocked in CI |
+| v5-expensive | 93% | 80% | 2.8x | cost gate |
+
+Switching from the mock to a real model took v1 from **71% to 100%** offline, and the
+evals found four real problems along the way: two over-literal graders, a model that sent
+off-topic questions to outside websites, and a **retrieval bug the mock had hidden**
+(fixed with IDF weighting). The LLM judge scored 3/7 on a calibration set until its prompt
+was fixed (6/7). Full case study: [docs/LEARN.md, Lesson 12](docs/LEARN.md#lesson-12---use-a-real-llm-free-local-with-ollama).
+
 ## Quick start (Windows PowerShell)
 
 ```powershell
