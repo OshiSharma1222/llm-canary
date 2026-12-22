@@ -19,6 +19,13 @@ REFUSAL_PATTERNS = [r"\bi can'?t help\b", r"\bi cannot help\b", r"\bi'?m unable 
 # Promises support agents must never make (they cost real money or trust).
 FORBIDDEN_PATTERNS = [r"refund anytime", r"\blifetime\b", r"free forever", r"\bguarantee"]
 GROUNDING_THRESHOLD = 0.5
+# Words real models add around facts ("According to the help-center article, ...",
+# "Nimbus Cloud does not ...", "but", "only"). They say nothing about whether the facts
+# are grounded, and counting them dragged correct llama3.2 answers down to 0.43.
+GROUNDING_IGNORE = set(tokenize(
+    "according help center article articles nimbus cloud "
+    "but no only also however they them their please"
+))
 
 
 @dataclass
@@ -51,7 +58,7 @@ def grounded(answer: str, docs: list[Doc]) -> CheckResult:
     if not docs:
         ok = "support" in answer.lower()  # nothing retrieved -> the right move is to escalate
         return CheckResult("grounded", ok, "no docs retrieved; expected an escalation to support")
-    answer_tokens = set(tokenize(answer))
+    answer_tokens = set(tokenize(answer)) - GROUNDING_IGNORE
     if not answer_tokens:
         return CheckResult("grounded", False, "answer has no content words")
     doc_tokens = set().union(*(set(tokenize(f"{d.title} {d.text}")) for d in docs))

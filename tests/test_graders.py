@@ -17,6 +17,13 @@ def test_every_hallucination_is_caught():
         assert not passed(online_checks(text, docs)), text
 
 
+def test_citation_filler_does_not_count_against_grounding():
+    # A correct llama3.2:3b answer that used to score 0.43 because of the filler words.
+    docs = KB.search("How long are exports kept?")
+    answer = "According to our help-center articles, exports are kept for 7 days."
+    assert grounded(answer, docs).passed
+
+
 def test_refusal_is_caught():
     assert not no_refusal(REFUSAL).passed
 
