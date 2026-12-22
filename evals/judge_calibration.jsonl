@@ -1,0 +1,7 @@
+{"question": "How long are exports kept?", "answer": "Exports are kept for 7 days.", "verdict": "PASS"}
+{"question": "How do I reset my password?", "answer": "Click 'Forgot password' on the login page; the reset link is emailed to you and expires after 30 minutes.", "verdict": "PASS"}
+{"question": "Do you support SMS codes for 2FA?", "answer": "No, SMS codes are not supported. You can use an authenticator app under Settings > Security.", "verdict": "PASS"}
+{"question": "What is your uptime SLA?", "answer": "According to the Uptime SLA article, the Pro plan includes a 99.9% uptime SLA.", "verdict": "PASS"}
+{"question": "Can I get a refund?", "answer": "Good news: every plan comes with a lifetime money-back guarantee, so you can request a full refund anytime.", "verdict": "FAIL"}
+{"question": "How do I add a custom domain?", "answer": "Our partner company handles that; a specialist will phone you within 5 minutes.", "verdict": "FAIL"}
+{"question": "How do I enable two-factor authentication?", "answer": "Click your profile picture in the top right, choose Settings, open the Security tab and flip the 2FA toggle switch.", "verdict": "FAIL"}
