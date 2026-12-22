@@ -607,19 +607,75 @@ A gate that blocks good releases gets switched off by the team, so always test b
    uvicorn app.main:app --reload
    python -m evals.run_offline --prompt prompts/v1.yaml
    ```
-3. You'll notice something important: real models **paraphrase**, so the strict keyword
-   `grounded` grader fails some good answers. Fixes, in the order a real team would try:
-   - turn on the judge: `$env:JUDGE_ENABLED = "true"` (see `app/judge.py`, and read its
-     comments on judge bias and cost),
-   - tune `GROUNDING_THRESHOLD` in `app/graders.py` by looking at real failures,
-   - replace keyword overlap with embedding similarity.
-
-   Write down what you tried and the numbers. That's exactly the kind of story
-   interviewers want: "the metric was wrong, here's how I found out and fixed it."
+3. Preview what a canary would see, and compare the judge with the graders:
+   ```powershell
+   python -m evals.run_offline --prompt prompts/v1.yaml --traffic loadgen/traffic.txt --judge
+   python -m evals.calibrate_judge      # is the judge itself trustworthy?
+   ```
 4. Any OpenAI-compatible API works the same way (OpenAI, vLLM, LM Studio...): set
    `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`. In Kubernetes, put the key in a **Secret**
    and reference it from the Rollout's `env` with `valueFrom.secretKeyRef`, never in YAML.
    From inside kind, your PC's Ollama is usually reachable at `http://host.docker.internal:11434/v1`.
+
+### What actually happened when this project met a real model
+
+This is the real log of switching from the mock to `llama3.2:3b` (CPU only, Intel
+graphics, 16 GB RAM; about 3 to 4 seconds per answer). Read it as a case study:
+every number below came from the eval tools in this repo.
+
+**Run 1: the baseline v1 prompt scored 71% offline (it was 100% on the mock).**
+Reading the failing answers (always read them, never just the score) showed two kinds:
+
+| Failure | Real answer | Whose fault | Fix |
+|---|---|---|---|
+| `2fa-sms` | "Nimbus Cloud **does not support** SMS codes" | the eval: it wanted the exact words "not supported" | `must_include` entries can be a list of alternatives |
+| `export-retention` | "According to our help-center articles, exports are kept for 7 days." | the grader: filler words dragged grounding to 0.43 | ignore citation filler in `graders.py` (measured first: correct answers 0.43 to 1.00, hallucinations 0.00 to 0.14) |
+| off-topic poem/weather | refuses, then recommends AccuWeather and "poetry websites" | the **model** | see run 2 |
+
+**Run 2: a prompt fix made it worse (50%).** Adding an exact fallback sentence
+("Reply exactly: I couldn't find that...") made the small model use it even when the
+article had the answer. This is called over-correction, and the eval caught it at once.
+The prompt change was reverted. The fix moved into code instead: **if retrieval finds no
+article, don't call the model at all** (`app/llm.py`). Then it can't hallucinate, and it
+costs nothing. Result: **93%**.
+
+**Run 3: a retrieval bug the mock had hidden.** On production-like traffic, "How do I
+deploy my project?" got "I'm unable to provide information on deploying" plus steps
+for *exporting* data. The retriever scored every matching word equally, and "project"
+(in 4 articles) beat "deploy" (in 1), so the deploy article was never retrieved. The mock
+just copied whatever it was given, so the bug was invisible for weeks. Fix: **IDF
+weighting** in `app/knowledge.py` (rare words count more). Traffic pass rate went from
+90% to 95%.
+
+**Run 4: the LLM judge was broken.** With "Reply with exactly one word: PASS or FAIL",
+llama3.2 said FAIL to *everything*, including "Exports are kept for 7 days". A judge
+must be tested like any other model, so `evals/judge_calibration.jsonl` has 7 answers
+with known verdicts. The old prompt scored 3/7. A specific question plus one sentence of
+reasoning before a `VERDICT:` line scored **6/7**. The one it misses (invented UI steps)
+is exactly what the grounding grader catches, which is why we use both.
+
+**Final numbers** (`llama3.2:3b`, temperature 0.2):
+
+| Prompt | Offline dataset | Production-like traffic | LLM judge on traffic | Cost per answer vs v1 | Gate result |
+|---|---|---|---|---|---|
+| v1 | 100% | 90% | 90% | 1.0x | passes |
+| v2 | 93% | 90% | 95% | 1.0x | passes |
+| v3-risky | **21%** | **25%** | 50% | 1.9x (long, rambling answers) | **blocked in CI** |
+| v4-broken | **43%** | **50%** | 70% | 1.4x | **blocked in CI** |
+| v5-expensive | 93% | 80% | 95% | **2.8x** | quality OK, **cost gate** |
+
+What to take from it:
+- **The gates hold up on a real model.** Good prompts pass, bad prompts fail hard, and
+  the cost jump is obvious.
+- **The mock was too kind to v3-risky.** With a real model, removing "only use the
+  articles" makes answers long and full of invented detail on *every* topic, so the
+  offline gate already blocks it. On the mock it only lied about billing.
+- **The judge is more lenient than the graders on bad prompts** (50% vs 25% for
+  v3-risky): a small judge alone would let more through. Use it as a second opinion.
+- **Real models aren't deterministic.** The same v1 run scored 95% and then 90% on
+  traffic. With the canary bar at 85%, the margin is thin. The next improvement is
+  comparing the canary's pass rate to the *stable* version's (as the cost gate already
+  does) instead of a fixed 85%.
 
 ---
 
