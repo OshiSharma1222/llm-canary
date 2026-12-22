@@ -41,6 +41,14 @@ def load_dataset(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def load_traffic(path: Path) -> list[dict]:
+    """Production-like questions with no expected facts: only the online checks apply,
+    exactly like the canary's analysis. Useful to preview a canary on your laptop."""
+    lines = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()]
+    questions = [ln for ln in lines if ln and not ln.startswith("#")]
+    return [{"id": f"traffic-{i:02d}", "question": q} for i, q in enumerate(questions, 1)]
+
+
 async def run(prompt_file: str, dataset: list[dict]) -> list[dict]:
     settings = get_settings()
     bot = SupportBot(settings, prompt=load_prompt(prompt_file), simulate_latency=False)
@@ -102,12 +110,15 @@ def main() -> int:
     src.add_argument("--prompt", help="prompt file to evaluate, e.g. prompts/v2.yaml")
     src.add_argument("--from-manifest", type=Path, help="read PROMPT_FILE from a Rollout manifest")
     parser.add_argument("--dataset", type=Path, default=DATASET)
+    parser.add_argument("--traffic", type=Path,
+                        help="grade production-like questions (e.g. loadgen/traffic.txt) with online checks only")
     parser.add_argument("--threshold", type=float, default=0.9)
     parser.add_argument("--json-out", type=Path, help="also write the full report as JSON")
     args = parser.parse_args()
 
     prompt_file = args.prompt or prompt_from_manifest(args.from_manifest)
-    rows = asyncio.run(run(prompt_file, load_dataset(args.dataset)))
+    cases = load_traffic(args.traffic) if args.traffic else load_dataset(args.dataset)
+    rows = asyncio.run(run(prompt_file, cases))
     rate = sum(r["passed"] for r in rows) / len(rows)
 
     print(f"\nOffline eval for {prompt_file}\n")
