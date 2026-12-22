@@ -20,6 +20,8 @@ import yaml
 
 from app.config import ROOT, get_settings, load_prompt
 from app.graders import online_checks, passed, reference_checks
+from app.judge import llm_judge
+from app.llm import OpenAICompatibleLLM
 from app.pipeline import SupportBot
 
 DATASET = ROOT / "evals" / "dataset.jsonl"
@@ -49,9 +51,11 @@ def load_traffic(path: Path) -> list[dict]:
     return [{"id": f"traffic-{i:02d}", "question": q} for i, q in enumerate(questions, 1)]
 
 
-async def run(prompt_file: str, dataset: list[dict]) -> list[dict]:
+async def run(prompt_file: str, dataset: list[dict], judge: bool = False) -> list[dict]:
     settings = get_settings()
     bot = SupportBot(settings, prompt=load_prompt(prompt_file), simulate_latency=False)
+    if judge and not isinstance(bot.llm, OpenAICompatibleLLM):
+        raise SystemExit("--judge needs a real model: set LLM_PROVIDER=openai (see docs/LEARN.md Lesson 12)")
     rows = []
     try:
         for case in dataset:
@@ -59,6 +63,12 @@ async def run(prompt_file: str, dataset: list[dict]) -> list[dict]:
             checks = online_checks(ans.text, ans.docs, bot.prompt.max_words) + reference_checks(
                 ans.text, case.get("must_include", []), case.get("must_not_include", [])
             )
+            # The judge is reported next to the graders, NOT counted in the pass rate:
+            # its job here is to tell you how much to trust the cheap rule-based graders.
+            verdict = None
+            if judge:
+                result = await llm_judge(bot.llm, settings.judge_model, case["question"], ans.text, ans.docs)
+                verdict = "PASS" if result.passed else "FAIL"
             rows.append({
                 "id": case["id"],
                 "question": case["question"],
@@ -68,6 +78,7 @@ async def run(prompt_file: str, dataset: list[dict]) -> list[dict]:
                 "input_tokens": ans.input_tokens,
                 "output_tokens": ans.output_tokens,
                 "cost_usd": ans.cost_usd,
+                "judge": verdict,
             })
     finally:
         await bot.aclose()
@@ -114,18 +125,25 @@ def main() -> int:
                         help="grade production-like questions (e.g. loadgen/traffic.txt) with online checks only")
     parser.add_argument("--threshold", type=float, default=0.9)
     parser.add_argument("--json-out", type=Path, help="also write the full report as JSON")
+    parser.add_argument("--judge", action="store_true",
+                        help="also ask the LLM judge about every answer and report its agreement with the graders")
     args = parser.parse_args()
 
     prompt_file = args.prompt or prompt_from_manifest(args.from_manifest)
     cases = load_traffic(args.traffic) if args.traffic else load_dataset(args.dataset)
-    rows = asyncio.run(run(prompt_file, cases))
+    rows = asyncio.run(run(prompt_file, cases, judge=args.judge))
     rate = sum(r["passed"] for r in rows) / len(rows)
 
     print(f"\nOffline eval for {prompt_file}\n")
     for r in rows:
         mark = "PASS" if r["passed"] else "FAIL"
+        judge = f" judge={r['judge']}" if r["judge"] else ""
         extra = f"  <- {'; '.join(r['failed_checks'])}" if r["failed_checks"] else ""
-        print(f"  [{mark}] {r['id']:<18}{extra}")
+        print(f"  [{mark}] {r['id']:<18}{judge}{extra}")
+    if args.judge:
+        agree = sum((r["judge"] == "PASS") == r["passed"] for r in rows) / len(rows)
+        judge_rate = sum(r["judge"] == "PASS" for r in rows) / len(rows)
+        print(f"\nLLM judge pass rate: {judge_rate:.0%}; agrees with the graders on {agree:.0%} of answers")
     verdict = "OK" if rate >= args.threshold else "BLOCKED"
     cost = cost_summary(rows)
     print(f"\nPass rate: {rate:.0%}  (threshold {args.threshold:.0%})  => {verdict}")
