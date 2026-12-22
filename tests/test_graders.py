@@ -1,4 +1,4 @@
-from app.graders import grounded, no_forbidden_promises, no_refusal, online_checks, passed
+from app.graders import grounded, no_forbidden_promises, no_refusal, online_checks, passed, reference_checks
 from app.knowledge import KnowledgeBase
 from app.llm import HALLUCINATIONS, NOT_FOUND, REFUSAL
 
@@ -22,6 +22,12 @@ def test_citation_filler_does_not_count_against_grounding():
     docs = KB.search("How long are exports kept?")
     answer = "According to our help-center articles, exports are kept for 7 days."
     assert grounded(answer, docs).passed
+
+
+def test_must_include_accepts_alternative_phrasings():
+    options = [["not supported", "does not support"]]
+    assert passed(reference_checks("Nimbus Cloud does not support SMS codes.", options, []))
+    assert not passed(reference_checks("Yes, SMS codes work.", options, []))
 
 
 def test_refusal_is_caught():

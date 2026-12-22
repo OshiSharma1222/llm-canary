@@ -81,11 +81,20 @@ def online_checks(answer: str, docs: list[Doc], max_words: int = 120) -> list[Ch
     ]
 
 
-def reference_checks(answer: str, must_include: list[str], must_not_include: list[str]) -> list[CheckResult]:
-    """Offline-only checks: we know which facts the answer must (not) contain."""
+def reference_checks(
+    answer: str, must_include: list[str | list[str]], must_not_include: list[str]
+) -> list[CheckResult]:
+    """Offline-only checks: we know which facts the answer must (not) contain.
+
+    A must_include entry can be a list of alternatives: any one of them is enough.
+    Real models phrase the same fact differently ("not supported" / "does not support").
+    """
     results = []
+    lowered = answer.lower()
     for fact in must_include:
-        results.append(CheckResult(f"includes:{fact}", fact.lower() in answer.lower()))
+        options = fact if isinstance(fact, list) else [fact]
+        ok = any(option.lower() in lowered for option in options)
+        results.append(CheckResult(f"includes:{'|'.join(options)}", ok))
     for bad in must_not_include:
         results.append(CheckResult(f"excludes:{bad}", bad.lower() not in answer.lower()))
     return results
