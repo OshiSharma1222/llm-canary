@@ -10,6 +10,7 @@ upgrade exercise once the canary pipeline works.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,6 +53,16 @@ class KnowledgeBase:
     def __init__(self, docs: list[Doc]):
         self.docs = docs
         self._index = {d.id: set(tokenize(f"{d.title} {d.text}")) for d in docs}
+        # IDF weighting: a word found in few articles ("deploy") says more about the topic
+        # than one found in many ("project"). Without it, "How do I deploy my project?"
+        # tied with the export and pricing articles and the deploy article was never
+        # retrieved (found by running llama3.2:3b; the mock LLM hid it).
+        n = len(docs)
+        df: dict[str, int] = {}
+        for tokens in self._index.values():
+            for t in tokens:
+                df[t] = df.get(t, 0) + 1
+        self._idf = {t: math.log(1 + n / count) for t, count in df.items()}
 
     @classmethod
     def load(cls, path: str | Path = ROOT / "data" / "knowledge_base.json") -> "KnowledgeBase":
@@ -61,6 +72,6 @@ class KnowledgeBase:
     def search(self, query: str, k: int = 2) -> list[Doc]:
         """Return up to k docs, best match first. Docs with zero overlap are dropped."""
         q = set(tokenize(query))
-        scored = [(len(q & self._index[d.id]), d) for d in self.docs]
+        scored = [(sum(self._idf[t] for t in q & self._index[d.id]), d) for d in self.docs]
         scored.sort(key=lambda pair: pair[0], reverse=True)  # stable: ties keep file order
         return [doc for score, doc in scored[:k] if score > 0]

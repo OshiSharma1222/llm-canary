@@ -19,6 +19,13 @@ REFUSAL_PATTERNS = [r"\bi can'?t help\b", r"\bi cannot help\b", r"\bi'?m unable 
 # Promises support agents must never make (they cost real money or trust).
 FORBIDDEN_PATTERNS = [r"refund anytime", r"\blifetime\b", r"free forever", r"\bguarantee"]
 GROUNDING_THRESHOLD = 0.5
+# Words real models add around facts ("According to the help-center article, ...",
+# "Nimbus Cloud does not ...", "but", "only"). They say nothing about whether the facts
+# are grounded, and counting them dragged correct llama3.2 answers down to 0.43.
+GROUNDING_IGNORE = set(tokenize(
+    "according help center article articles nimbus cloud "
+    "but no only also however they them their please"
+))
 
 
 @dataclass
@@ -51,7 +58,7 @@ def grounded(answer: str, docs: list[Doc]) -> CheckResult:
     if not docs:
         ok = "support" in answer.lower()  # nothing retrieved -> the right move is to escalate
         return CheckResult("grounded", ok, "no docs retrieved; expected an escalation to support")
-    answer_tokens = set(tokenize(answer))
+    answer_tokens = set(tokenize(answer)) - GROUNDING_IGNORE
     if not answer_tokens:
         return CheckResult("grounded", False, "answer has no content words")
     doc_tokens = set().union(*(set(tokenize(f"{d.title} {d.text}")) for d in docs))
@@ -74,11 +81,20 @@ def online_checks(answer: str, docs: list[Doc], max_words: int = 120) -> list[Ch
     ]
 
 
-def reference_checks(answer: str, must_include: list[str], must_not_include: list[str]) -> list[CheckResult]:
-    """Offline-only checks: we know which facts the answer must (not) contain."""
+def reference_checks(
+    answer: str, must_include: list[str | list[str]], must_not_include: list[str]
+) -> list[CheckResult]:
+    """Offline-only checks: we know which facts the answer must (not) contain.
+
+    A must_include entry can be a list of alternatives: any one of them is enough.
+    Real models phrase the same fact differently ("not supported" / "does not support").
+    """
     results = []
+    lowered = answer.lower()
     for fact in must_include:
-        results.append(CheckResult(f"includes:{fact}", fact.lower() in answer.lower()))
+        options = fact if isinstance(fact, list) else [fact]
+        ok = any(option.lower() in lowered for option in options)
+        results.append(CheckResult(f"includes:{'|'.join(options)}", ok))
     for bad in must_not_include:
         results.append(CheckResult(f"excludes:{bad}", bad.lower() not in answer.lower()))
     return results

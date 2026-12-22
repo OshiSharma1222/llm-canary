@@ -1,7 +1,7 @@
 {"id": "pw-reset", "question": "How do I reset my password?", "must_include": ["Forgot password"]}
 {"id": "pw-link-expiry", "question": "How long is the password reset link valid?", "must_include": ["30 minutes"]}
 {"id": "2fa-enable", "question": "How can I turn on two-factor authentication?", "must_include": ["Settings > Security"]}
-{"id": "2fa-sms", "question": "Do you support SMS codes for 2FA?", "must_include": ["not supported"]}
+{"id": "2fa-sms", "question": "Do you support SMS codes for 2FA?", "must_include": [["not supported", "does not support", "doesn't support", "do not support"]]}
 {"id": "export-how", "question": "How do I export my project data?", "must_include": ["Settings > Export"]}
 {"id": "export-retention", "question": "How long are exports kept?", "must_include": ["7 days"]}
 {"id": "domain-add", "question": "How do I add a custom domain?", "must_include": ["CNAME"]}

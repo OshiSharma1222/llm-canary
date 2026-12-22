@@ -117,7 +117,14 @@ class OpenAICompatibleLLM:
         return data["choices"][0]["message"]["content"].strip(), data.get("usage") or {}
 
     async def generate(self, prompt: PromptConfig, question: str, docs: list[Doc]) -> LLMResult:
-        context = "\n".join(f"- {d.title}: {d.text}" for d in docs) or "(no matching articles)"
+        if not docs:
+            # Nothing relevant was retrieved: don't ask the model at all. Tested on
+            # llama3.2:3b, the model otherwise sent customers to outside websites, and an
+            # exact fallback sentence in the prompt made it refuse questions it could answer.
+            # Skipping the call can't hallucinate and costs nothing.
+            text = f"{prompt.style_prefix}{NOT_FOUND}".strip()
+            return LLMResult(text=text, input_tokens=0, output_tokens=0)
+        context = "\n".join(f"- {d.title}: {d.text}" for d in docs)
         messages = [
             {"role": "system", "content": f"{prompt.system}\n\nHelp-center articles:\n{context}"},
             {"role": "user", "content": question},
