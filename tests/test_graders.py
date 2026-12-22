@@ -17,6 +17,11 @@ def test_every_hallucination_is_caught():
         assert not passed(online_checks(text, docs)), text
 
 
+def test_rare_words_win_retrieval():
+    # "project" is in 4 articles, "deploy" in 1: the deploy article must come first.
+    assert KB.search("How do I deploy my project?")[0].id == "deploy"
+
+
 def test_citation_filler_does_not_count_against_grounding():
     # A correct llama3.2:3b answer that used to score 0.43 because of the filler words.
     docs = KB.search("How long are exports kept?")
