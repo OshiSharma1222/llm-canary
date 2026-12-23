@@ -36,6 +36,8 @@ async def evaluate_and_record(bot: SupportBot, answer: Answer) -> bool:
         "event": "online_eval",
         **labels,
         "question": answer.question,
+        # The console shows failed answers. With real customers, redact personal data here first.
+        "answer": answer.text[:600],
         "verdict": "pass" if ok else "fail",
         "failed_checks": [r.name for r in results if not r.passed],
         "sources": [d.id for d in answer.docs],

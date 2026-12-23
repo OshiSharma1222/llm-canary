@@ -280,9 +280,11 @@ docker images llm-canary   # see the image and its size
 docker compose up --build
 ```
 
-Compose starts 5 containers from `docker-compose.yml`: `bot-v1`, `bot-v3` (risky),
-`loadgen` (sends traffic to both), `prometheus` and `grafana`.
+Compose starts 6 containers from `docker-compose.yml`: `bot-v1`, `bot-v3` (risky),
+`loadgen` (sends traffic to both), `console`, `prometheus` and `grafana`.
 
+- Console: <http://localhost:8080> compares the two versions; its Playground tab lets you
+  ask every prompt the same question (more in Lesson 10c).
 - Grafana: <http://localhost:3000>, then Dashboards -> LLM -> **LLM canary**.
   After about a minute, v1 sits at 100% pass rate and v3-risky around 55-60%.
 - Prometheus: <http://localhost:9090>. Run these queries yourself:
@@ -560,6 +562,37 @@ A gate that blocks good releases gets switched off by the team, so always test b
   threshold is a business decision; put it where product and finance agree.
 - What legitimately raises cost? A bigger model on purpose. Then you'd raise the limit for
   that one release (a separate AnalysisTemplate, or an approval step), not delete the gate.
+
+---
+
+## Lesson 10c - Watch a release in the web console
+
+```powershell
+.\scripts\console.ps1                  # leave this running, open http://localhost:8080
+.\scripts\release.ps1 -Prompt v3-risky  # in a second terminal
+```
+
+One blue bird turns yellow: that is the canary pod. After about a minute the "Answer
+quality" gate fails twice, the yellow bird leaves, and the page says why. Scroll down to
+read the exact answers that were wrong.
+
+How it is built, and why (good interview material):
+
+| Decision | Reason |
+|---|---|
+| Read-only Kubernetes role (`k8s/app/console.yaml`) | A dashboard that can deploy is a second way into production. Git stays the only one. |
+| Gate limits are parsed from the running AnalysisRun | Copying "85%" into the UI would go stale the day someone edits the template. |
+| Releases are matched by **revision**, not pod hash | Releasing the same prompt twice gives the same hash. The first version of this page showed a 3-day-old "Failed" for a brand-new canary. |
+| Failed answers are read from pod logs and kept in memory | A rolled-back pod is deleted together with its logs. In production, ship logs to Loki and redact personal data. |
+| State is cached for 2 seconds on the server | Ten open tabs cost the same as one. |
+| Model answers are inserted as text, never as HTML | A model's output is untrusted input: it could contain a script tag. |
+
+**Record your own release** (great for a demo video, it replays without a cluster):
+
+```powershell
+.\scripts\release.ps1 -Prompt v5-expensive
+python -m console.record --name v5-cost --title "v5-expensive, rolled back for its cost"
+```
 
 ---
 

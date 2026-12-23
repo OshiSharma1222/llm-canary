@@ -1,0 +1,81 @@
+# The web console. Open it with .\scripts\console.ps1
+#
+# It may only READ, and only in this namespace: no create, update or delete anywhere.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: console
+  namespace: llm-canary
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: console-read
+  namespace: llm-canary
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [rollouts, analysisruns]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods, pods/log]      # logs hold the failed answers
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: console-read
+  namespace: llm-canary
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: console-read
+subjects:
+  - kind: ServiceAccount
+    name: console
+    namespace: llm-canary
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: console
+  namespace: llm-canary
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: console }
+  template:
+    metadata:
+      labels: { app: console }
+    spec:
+      serviceAccountName: console
+      containers:
+        - name: console
+          image: llm-canary:dev
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "console.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: PROMETHEUS_URL
+              value: http://prometheus.monitoring.svc.cluster.local:9090
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: console
+  namespace: llm-canary
+spec:
+  selector:
+    app: console
+  ports:
+    - port: 80
+      targetPort: http

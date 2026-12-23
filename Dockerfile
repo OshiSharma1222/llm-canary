@@ -15,6 +15,7 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY app ./app
+COPY console ./console
 COPY loadgen ./loadgen
 COPY evals ./evals
 COPY prompts ./prompts

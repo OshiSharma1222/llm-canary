@@ -2,6 +2,7 @@
 # send traffic to both, and compare them in Prometheus + Grafana.
 #
 #   docker compose up --build
+#   Console:    http://localhost:8080   (compare versions, try prompts)
 #   Grafana:    http://localhost:3000   (dashboard "LLM canary")
 #   Prometheus: http://localhost:9090
 #   bot v1:     http://localhost:8001/docs
@@ -31,6 +32,15 @@ services:
     environment:
       TARGET_URLS: http://bot-v1:8000/chat,http://bot-v3:8000/chat
       RPS: "4"
+
+  console:
+    image: llm-canary:dev
+    pull_policy: never
+    depends_on: [bot-v1, prometheus]
+    command: ["uvicorn", "console.main:app", "--host", "0.0.0.0", "--port", "8080"]
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+    ports: ["8080:8080"]
 
   prometheus:
     image: prom/prometheus:v3.1.0
