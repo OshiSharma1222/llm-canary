@@ -94,7 +94,7 @@ async def state(request: Request) -> dict:
 async def prompts(request: Request) -> dict:
     settings = get_settings()
     return {
-        "model": "mock model" if settings.llm_provider == "mock" else settings.llm_model,
+        "model": "mock" if settings.llm_provider == "mock" else settings.llm_model,
         "prompts": [{"name": n, "system": b.prompt.system} for n, b in request.app.state.bots.items()],
     }
 
