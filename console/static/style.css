@@ -26,7 +26,7 @@ button:disabled { color: var(--soft); cursor: progress; }
 :focus-visible { outline: 2px solid var(--stable); outline-offset: 1px; }
 
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; padding: 0 20px; background: var(--bar); border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.brand { color: inherit; text-decoration: none; display: flex; align-items: center; gap: 8px; font-weight: 600; }
 nav { display: flex; }
 nav a { color: var(--soft); text-decoration: none; padding: 11px 10px 9px; border-bottom: 2px solid transparent; }
 nav a:hover { color: var(--ink); }
@@ -88,7 +88,24 @@ th:last-child, td:last-child { padding-right: 0; }
 #answers td { padding-block: 9px; } #answers.busy { opacity: .55; }
 #answer-rows p { margin: 0; max-width: 74ch; } #answer-rows .soft { font-size: 13px; }
 
-@media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+/* overview */
+#overview { max-width: 1120px; font-size: 15px; }
+#overview a { color: var(--stable); }
+#overview .stack td:first-child { white-space: nowrap; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 56px; align-items: center; padding: 32px 0 16px; }
+.hero h1 { font-size: 32px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 12px; text-wrap: balance; }
+.hero p { font-size: 16px; margin: 0; max-width: 52ch; }
+.hero .actions { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; font-size: 15px; }
+#overview .button { background: var(--ink); color: var(--bg); text-decoration: none; padding: 7px 14px; border-radius: 2px; }
+figure { margin: 0; }
+caption { text-align: left; color: var(--soft); padding-bottom: 6px; }
+figure tr:first-child td { border-top: 1px solid var(--line); }
+figure td { padding-block: 8px; }
+figcaption { color: var(--soft); font-size: 14px; margin-top: 10px; }
+.docs { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 36px; }
+.docs li { padding: 4px 0; break-inside: avoid; }
+
+@media (max-width: 900px) { .cols, .hero { grid-template-columns: minmax(0, 1fr); } .docs { columns: 1; } .hero { padding-top: 16px; } .hero h1 { font-size: 27px; } }
 @media (max-width: 640px) {
   header, main { padding-inline: 14px; }
   header { gap: 0 12px; } #source-box { margin: 0; width: 100%; display: flex; align-items: center; } #source { flex: 1; }
