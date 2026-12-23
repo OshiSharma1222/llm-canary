@@ -6,7 +6,7 @@ Ship prompt and model changes like production releases. A new prompt goes to ~20
 traffic first; every answer is graded live; **Argo Rollouts promotes it or rolls it back
 automatically based on answer quality**, not just HTTP errors.
 
-![The console after a rollback: v3-risky was rolled back because only 70% of its answers passed the checks](docs/images/console-rollback.jpg)
+![The console after a rollback: v3-risky was rolled back because its eval pass rate was 70% and the limit is 85%](docs/images/console-rollback.jpg)
 
 **See it in one minute, no cluster needed.** The console replays releases recorded on a real cluster:
 
@@ -54,14 +54,14 @@ rates and latency, so they miss it. This project adds **AI quality as a release 
 
 ## The console
 
-A small web page (`console/`) that shows what the pipeline is doing in plain language:
+A small web page (`console/`) for watching a rollout and debugging a bad prompt:
 
-- **Release:** one bird per pod (blue is stable, yellow is the canary), the four gates with
-  their limits, pass rate over time, and the actual answers the canary got wrong.
-- **Playground:** ask every prompt version the same question and see which answers fail and why.
+- **Rollout:** pods and canary steps, every measurement Argo took next to its limit,
+  pass rate over time, and the actual answers the canary got wrong.
+- **Compare prompts:** ask every prompt version the same question and see which answers fail and why.
 - **Recordings:** replay a real rollback or promotion without a cluster.
 
-![The playground: the same refund question answered by each prompt version, with v3-risky failing](docs/images/console-playground.jpg)
+![Compare prompts: the same refund question answered by each prompt version, with v3-risky failing](docs/images/console-playground.jpg)
 
 It is read-only by design: its Kubernetes role can only `get` and `list`, and releases still
 go through git. Gate limits are read from the live analysis run, so the page can't disagree with Argo.

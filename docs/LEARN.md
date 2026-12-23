@@ -283,7 +283,7 @@ docker compose up --build
 Compose starts 6 containers from `docker-compose.yml`: `bot-v1`, `bot-v3` (risky),
 `loadgen` (sends traffic to both), `console`, `prometheus` and `grafana`.
 
-- Console: <http://localhost:8080> compares the two versions; its Playground tab lets you
+- Console: <http://localhost:8080> compares the two versions; its **Compare prompts** tab lets you
   ask every prompt the same question (more in Lesson 10c).
 - Grafana: <http://localhost:3000>, then Dashboards -> LLM -> **LLM canary**.
   After about a minute, v1 sits at 100% pass rate and v3-risky around 55-60%.
@@ -572,8 +572,8 @@ A gate that blocks good releases gets switched off by the team, so always test b
 .\scripts\release.ps1 -Prompt v3-risky  # in a second terminal
 ```
 
-One blue bird turns yellow: that is the canary pod. After about a minute the "Answer
-quality" gate fails twice, the yellow bird leaves, and the page says why. Scroll down to
+One blue pod turns yellow: that is the canary. After about a minute `eval-pass-rate`
+fails twice, the yellow pod is removed, and the headline says why. Scroll down to
 read the exact answers that were wrong.
 
 How it is built, and why (good interview material):
