@@ -6,6 +6,18 @@ Ship prompt and model changes like production releases. A new prompt goes to ~20
 traffic first; every answer is graded live; **Argo Rollouts promotes it or rolls it back
 automatically based on answer quality**, not just HTTP errors.
 
+![The console after a rollback: v3-risky was rolled back because only 70% of its answers passed the checks](docs/images/console-rollback.jpg)
+
+**See it in one minute, no cluster needed.** The console replays releases recorded on a real cluster:
+
+```powershell
+python -m venv .venv; .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn console.main:app --port 8080     # then open http://localhost:8080
+```
+
+## How it works
+
 ```mermaid
 flowchart LR
   PR[Pull request] --> CI[GitHub Actions<br/>tests + offline evals]
@@ -39,6 +51,20 @@ rates and latency, so they miss it. This project adds **AI quality as a release 
 | `v3-risky` (makes up billing answers) | **pass**: the dataset has no billing questions | **rolled back automatically** |
 | `v4-broken` | **blocked** | never deployed |
 | `v5-expensive` (same quality, ~3x cost per answer) | pass | **rolled back by the cost gate** |
+
+## The console
+
+A small web page (`console/`) that shows what the pipeline is doing in plain language:
+
+- **Release:** one bird per pod (blue is stable, yellow is the canary), the four gates with
+  their limits, pass rate over time, and the actual answers the canary got wrong.
+- **Playground:** ask every prompt version the same question and see which answers fail and why.
+- **Recordings:** replay a real rollback or promotion without a cluster.
+
+![The playground: the same refund question answered by each prompt version, with v3-risky failing](docs/images/console-playground.jpg)
+
+It is read-only by design: its Kubernetes role can only `get` and `list`, and releases still
+go through git. Gate limits are read from the live analysis run, so the page can't disagree with Argo.
 
 ## Results
 
@@ -84,16 +110,16 @@ python -m evals.run_offline --prompt prompts/v3-risky.yaml   # passes offline...
 .\scripts\deploy.ps1                 # build, load, deploy v1
 .\scripts\release.ps1 -Prompt v2       # canary -> promoted
 .\scripts\release.ps1 -Prompt v3-risky # ...but the canary catches it and rolls back
-kubectl argo rollouts get rollout support-bot -n llm-canary --watch
+.\scripts\console.ps1                # watch it all at http://localhost:8080
 ```
 
-Local dashboard lab without Kubernetes: `docker compose up --build`, then open Grafana at
-<http://localhost:3000>.
+Local lab without Kubernetes: `docker compose up --build`, then open the console at
+<http://localhost:8080> or Grafana at <http://localhost:3000>.
 
 **New to any of this? Start with the step-by-step guide: [docs/LEARN.md](docs/LEARN.md).**
 
 ## Stack
 
 Python 3.12 · FastAPI · Prometheus client · Docker · Kubernetes (kind) · Argo Rollouts ·
-Prometheus · Grafana · GitHub Actions · any OpenAI-compatible LLM (Ollama, OpenAI, vLLM) or
+Prometheus · Grafana · GitHub Actions · plain HTML/CSS/JS console (no build step) · any OpenAI-compatible LLM (Ollama, OpenAI, vLLM) or
 the built-in deterministic mock.
