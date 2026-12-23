@@ -43,7 +43,7 @@ Treat every prompt/model change like a risky production release, and judge it on
                          pass rate < 85%?  => ABORT, back to 100% stable
 ```
 
-### The four prompt versions (your test scenarios)
+### The prompt versions (your test scenarios)
 
 | Prompt | What it is | Offline CI | Canary in cluster |
 |---|---|---|---|
@@ -572,7 +572,7 @@ A gate that blocks good releases gets switched off by the team, so always test b
 .\scripts\release.ps1 -Prompt v3-risky  # in a second terminal
 ```
 
-One blue pod turns yellow: that is the canary. After about a minute `eval-pass-rate`
+Open the **Rollout** tab. One blue pod turns yellow: that is the canary. After about a minute `eval-pass-rate`
 fails twice, the yellow pod is removed, and the headline says why. Scroll down to
 read the exact answers that were wrong.
 

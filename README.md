@@ -1,20 +1,43 @@
-# llm-canary: eval-gated canary releases for LLM apps
+# llm-canary
+
+**Canary releases that check what the LLM actually says.**
 
 [![ci](https://github.com/OshiSharma1222/llm-canary/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OshiSharma1222/llm-canary/actions/workflows/ci.yml)
 
-Ship prompt and model changes like production releases. A new prompt goes to ~20% of
-traffic first; every answer is graded live; **Argo Rollouts promotes it or rolls it back
-automatically based on answer quality**, not just HTTP errors.
+A wrong answer still returns HTTP 200, so a normal canary never notices it. llm-canary sends a
+new prompt to 20% of traffic, grades every answer, and lets Argo Rollouts promote the prompt or
+roll it back.
 
 ![The console after a rollback: v3-risky was rolled back because its eval pass rate was 70% and the limit is 85%](docs/images/console-rollback.jpg)
 
-**See it in one minute, no cluster needed.** The console replays releases recorded on a real cluster:
+In this release, errors (0%), latency (0.24 s) and cost (0.80x) all looked fine. The prompt was
+inventing refund policies, and it was rolled back in under two minutes.
+
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Documentation](#documentation)
+
+## Quick start
+
+**Watch a recorded release.** Needs only Python 3.12:
 
 ```powershell
+git clone https://github.com/OshiSharma1222/llm-canary; cd llm-canary
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 uvicorn console.main:app --port 8080     # then open http://localhost:8080
 ```
+
+**Run real canary releases.** Needs Docker, [kind](https://kind.sigs.k8s.io) and kubectl:
+
+```powershell
+.\scripts\setup-cluster.ps1            # kind + Argo Rollouts + Prometheus
+.\scripts\deploy.ps1                   # build, load and deploy v1
+.\scripts\console.ps1                  # leave running, open http://localhost:8080
+.\scripts\release.ps1 -Prompt v3-risky  # in a second terminal: caught and rolled back
+.\scripts\release.ps1 -Prompt v1        # back to the stable version
+.\scripts\release.ps1 -Prompt v2        # promoted
+```
+
+No Kubernetes? `docker compose up --build` compares two versions side by side.
 
 ## How it works
 
@@ -32,39 +55,31 @@ flowchart LR
   AR -->|quality < 85% or cost > 1.5x| RB[Abort + roll back]
 ```
 
-## Why
-
-An LLM can return `200 OK` with a confident, wrong answer. Classic canaries watch error
-rates and latency, so they miss it. This project adds **AI quality as a release metric**:
-
 | Gate | When | What it catches |
 |---|---|---|
-| Offline evals (`evals/`) | every PR, in CI | regressions on a known test set |
-| Online evals (`app/online_eval.py`) | every live answer | failures your test set doesn't cover |
-| Argo Rollouts analysis (`k8s/app/analysis-templates.yaml`) | during the canary | pass rate < 85%, errors > 5%, p95 > 2s, cost per answer > 1.5x stable, too little evidence |
+| Offline evals | every pull request | regressions on known questions (limit 90%) |
+| Online evals | every live answer | failures the test set doesn't cover |
+| Argo analysis | every 30 s during the canary | pass rate under 85%, errors over 5%, p95 over 2 s, cost over 1.5x stable |
+| Evidence check | before 100% | canaries with fewer than 50 graded answers |
 
-## The demo scenarios
+Four prompts show each path:
 
-| Prompt | Offline CI | Canary |
+| Prompt | In CI | In the cluster |
 |---|---|---|
-| `v2` (friendlier tone) | pass | promoted to 100% |
-| `v3-risky` (makes up billing answers) | **pass**: the dataset has no billing questions | **rolled back automatically** |
-| `v4-broken` | **blocked** | never deployed |
-| `v5-expensive` (same quality, ~3x cost per answer) | pass | **rolled back by the cost gate** |
+| `v2`: friendlier tone | passes | promoted |
+| `v3-risky`: makes up billing answers | **passes**, the test set has no billing questions | **rolled back** on quality |
+| `v4-broken`: refuses and improvises | **blocked** | never deployed |
+| `v5-expensive`: same quality, about 3x the cost | passes | **rolled back** on cost |
 
 ## The console
 
-A small web page (`console/`) for watching a rollout and debugging a bad prompt:
-
-- **Rollout:** pods and canary steps, every measurement Argo took next to its limit,
-  pass rate over time, and the actual answers the canary got wrong.
-- **Compare prompts:** ask every prompt version the same question and see which answers fail and why.
-- **Recordings:** replay a real rollback or promotion without a cluster.
+- **Rollout:** pods, canary steps, every measurement next to its limit, and the answers the canary got wrong.
+- **Compare prompts:** one question, answered and graded by every prompt version.
+- **Recordings:** real releases you can replay without a cluster.
 
 ![Compare prompts: the same refund question answered by each prompt version, with v3-risky failing](docs/images/console-playground.jpg)
 
-It is read-only by design: its Kubernetes role can only `get` and `list`, and releases still
-go through git. Gate limits are read from the live analysis run, so the page can't disagree with Argo.
+It can only read from the cluster. Releases go through the manifest in git.
 
 ## Results
 
@@ -98,28 +113,30 @@ off-topic questions to outside websites, and a **retrieval bug the mock had hidd
 (fixed with IDF weighting). The LLM judge scored 3/7 on a calibration set until its prompt
 was fixed (6/7). Full case study: [docs/LEARN.md, Lesson 12](docs/LEARN.md#lesson-12---use-a-real-llm-free-local-with-ollama).
 
-## Quick start (Windows PowerShell)
+## Documentation
 
-```powershell
-python -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt -r requirements-dev.txt
-pytest -q
-python -m evals.run_offline --prompt prompts/v3-risky.yaml   # passes offline...
+| Read this | To |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | understand the parts, the data flow, the trade-offs and the known limits |
+| [Operations](docs/OPERATIONS.md) | set up, release, handle a rollback, troubleshoot |
+| [Configuration](docs/CONFIGURATION.md) | look up environment variables, prompt files and gate limits |
+| [API and metrics](docs/API.md) | call the services or query Prometheus |
+| [Contributing](CONTRIBUTING.md) | add a prompt, a check or a test question |
+| [Learning guide](docs/LEARN.md) | learn the whole project from zero, in lessons |
 
-.\scripts\setup-cluster.ps1          # kind + Argo Rollouts + Prometheus
-.\scripts\deploy.ps1                 # build, load, deploy v1
-.\scripts\release.ps1 -Prompt v2       # canary -> promoted
-.\scripts\release.ps1 -Prompt v3-risky # ...but the canary catches it and rolls back
-.\scripts\console.ps1                # watch it all at http://localhost:8080
+## Project layout
+
+```
+app/          support bot: retrieval, model calls, graders, metrics
+console/      web console and recorded releases
+prompts/      prompt versions, one YAML file each
+evals/        offline evals, test questions, judge calibration
+loadgen/      simulated customers
+k8s/          Rollout, gates, Prometheus, console
+monitoring/   Prometheus and Grafana for Docker Compose
+scripts/      PowerShell scripts for setup, deploy and release
+tests/        unit tests, including a check on these docs
 ```
 
-Local lab without Kubernetes: `docker compose up --build`, then open the console at
-<http://localhost:8080> or Grafana at <http://localhost:3000>.
-
-**New to any of this? Start with the step-by-step guide: [docs/LEARN.md](docs/LEARN.md).**
-
-## Stack
-
-Python 3.12 · FastAPI · Prometheus client · Docker · Kubernetes (kind) · Argo Rollouts ·
-Prometheus · Grafana · GitHub Actions · plain HTML/CSS/JS console (no build step) · any OpenAI-compatible LLM (Ollama, OpenAI, vLLM) or
-the built-in deterministic mock.
+Built with Python 3.12, FastAPI, Prometheus, Docker, Kubernetes (kind), Argo Rollouts, Grafana
+and GitHub Actions. Works with any OpenAI-compatible model, or the built-in mock.
