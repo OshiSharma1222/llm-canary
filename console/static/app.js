@@ -286,8 +286,11 @@ async function compare() {
 /* ---------- start ---------- */
 
 function route() {
-  const page = location.hash === "#playground" ? "playground" : "release";
-  for (const p of ["release", "playground"]) {
+  const pages = ["overview", "release", "playground"];
+  // A ?replay= link without a hash means the rollout page; a plain visit starts at the overview.
+  const fallback = new URLSearchParams(location.search).has("replay") ? "release" : "overview";
+  const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : fallback;
+  for (const p of pages) {
     $(p).hidden = p !== page;
     if (p === page) $(`nav-${p}`).setAttribute("aria-current", "page"); else $(`nav-${p}`).removeAttribute("aria-current");
   }

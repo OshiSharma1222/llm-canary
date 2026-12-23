@@ -3,14 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>support-bot rollout</title>
+<title>llm-canary</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <span class="brand"><img src="favicon.svg" alt="" width="16" height="16">llm-canary</span>
+  <a class="brand" href="#overview"><img src="favicon.svg" alt="" width="16" height="16">llm-canary</a>
   <nav aria-label="Main">
+    <a href="#overview" id="nav-overview">Overview</a>
     <a href="#release" id="nav-release">Rollout</a>
     <a href="#playground" id="nav-playground">Compare prompts</a>
   </nav>
@@ -19,7 +20,67 @@
   </label>
 </header>
 
-<main id="release">
+<main id="overview" hidden>
+  <div class="hero">
+    <div>
+      <h1>Canary releases that check what the LLM actually says</h1>
+      <p>A wrong answer still returns HTTP 200. llm-canary sends a new prompt to one pod in five, grades every answer it gives, and lets Argo Rollouts promote it or roll it back.</p>
+      <p class="actions"><a class="button" href="?replay=v3-risky-rollback#release">Watch a rollback</a> <a href="#playground">Compare the prompts</a> <a href="https://github.com/OshiSharma1222/llm-canary">Source on GitHub</a></p>
+    </div>
+    <figure>
+      <table>
+        <caption>Prompt v3-risky, under two minutes after release</caption>
+        <tbody>
+          <tr><td>HTTP errors</td><td class="m">0%</td><td class="good">fine</td></tr>
+          <tr><td>p95 latency</td><td class="m">0.24s</td><td class="good">fine</td></tr>
+          <tr><td>Cost per answer</td><td class="m">0.80x stable</td><td class="good">fine</td></tr>
+          <tr><td><b>Answers passing checks</b></td><td class="m"><b>70%</b></td><td class="bad"><b>rolled back</b></td></tr>
+        </tbody>
+      </table>
+      <figcaption>Asked &ldquo;How do I download my invoice?&rdquo;, it promised &ldquo;a lifetime money-back guarantee&rdquo;. The real policy is 14 days. Recorded on a local cluster with the mock model.</figcaption>
+    </figure>
+  </div>
+
+  <section>
+    <h2>How a prompt gets released</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Stage</th><th>What happens</th><th>What stops it</th></tr></thead>
+      <tbody>
+        <tr><td><b>Pull request</b></td><td>GitHub Actions runs the prompt on 14 test questions</td><td data-label="Stopped by:">Fewer than 90% of answers pass</td></tr>
+        <tr><td><b>20% canary</b></td><td>One pod of five serves the new prompt for 3 minutes. Argo measures it every 30 seconds</td><td data-label="Stopped by:">Two failed measurements on any one metric: answers passing under 85%, errors over 5%, p95 over 2s, or cost over 1.5x stable</td></tr>
+        <tr><td><b>60% canary</b></td><td>Three pods of five, for 2 more minutes</td><td data-label="Stopped by:">The same four metrics</td></tr>
+        <tr><td><b>Promotion</b></td><td>All pods move to the new prompt</td><td data-label="Stopped by:">Fewer than 50 graded answers, so nothing is promoted without evidence</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>What happened to each prompt</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Prompt</th><th>Change</th><th>In CI</th><th>In the cluster</th></tr></thead>
+      <tbody>
+        <tr><td class="m">v2</td><td>Friendlier tone, same rules</td><td data-label="CI:" class="good">passed</td><td data-label="Cluster:"><span class="good">promoted</span> in about 5.5 minutes</td></tr>
+        <tr><td class="m">v3-risky</td><td>Dropped the rule &ldquo;only use the articles&rdquo;</td><td data-label="CI:" class="good">passed, the test set has no billing questions</td><td data-label="Cluster:"><span class="bad">rolled back</span> on answer quality</td></tr>
+        <tr><td class="m">v4-broken</td><td>Refuses and improvises</td><td data-label="CI:" class="bad">blocked at 64%</td><td data-label="Cluster:">never deployed</td></tr>
+        <tr><td class="m">v5-expensive</td><td>Long examples pasted into the prompt</td><td data-label="CI:" class="good">passed</td><td data-label="Cluster:"><span class="bad">rolled back</span> at 3x the cost</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Documentation</h2>
+    <ul class="docs">
+      <li><a href="https://github.com/OshiSharma1222/llm-canary/blob/main/README.md">README</a>: quick start and results</li>
+      <li><a href="https://github.com/OshiSharma1222/llm-canary/blob/main/docs/ARCHITECTURE.md">Architecture</a>: the parts, the data flow and why it is built this way</li>
+      <li><a href="https://github.com/OshiSharma1222/llm-canary/blob/main/docs/OPERATIONS.md">Operations</a>: set up, release, roll back, troubleshoot</li>
+      <li><a href="https://github.com/OshiSharma1222/llm-canary/blob/main/docs/CONFIGURATION.md">Configuration</a>: environment variables, prompts, gates</li>
+      <li><a href="https://github.com/OshiSharma1222/llm-canary/blob/main/docs/API.md">API and metrics</a>: endpoints and Prometheus series</li>
+      <li><a href="https://github.com/OshiSharma1222/llm-canary/blob/main/docs/LEARN.md">Learning guide</a>: the whole project from zero, in lessons</li>
+    </ul>
+  </section>
+</main>
+
+<main id="release" hidden>
   <div id="player" class="player" hidden>
     <button id="play" type="button">Pause</button>
     <input id="scrub" type="range" min="0" value="0" aria-label="Position in the recording">
